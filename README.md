@@ -282,7 +282,7 @@ For streams, catch errors around the awaited `source.pipeThrough(...).pipeTo(...
 
 ## Comparison with other libraries
 
-How many times faster bzip2-codec 2.0.1 decompresses than each library: the library's median time divided by bzip2-codec's.
+How many times faster bzip2-codec 2.0.2 decompresses than each library: the library's median time divided by bzip2-codec's.
 
 | Library                                                            | Version | Implementation                                    | API                                                             |
 | ------------------------------------------------------------------ | ------- | ------------------------------------------------- | --------------------------------------------------------------- |
@@ -297,16 +297,16 @@ Against the streaming libraries, bzip2-codec uses its stream. Against seek-bzip 
 
 | File                                   | Runtime | unbzip2-stream | compress-utils | seek-bzip | @foxglove/wasm-bz2 |
 | -------------------------------------- | ------- | -------------: | -------------: | --------: | -----------------: |
-| CS2 replay (220 → 322 MB)              | Bun     |          2.35× |          1.62× |     2.01× |              1.58× |
-|                                        | Node.js |          2.98× |          1.63× |     2.24× |              1.94× |
-| Generated logs (103 → 537 MB)          | Bun     |          1.93× |          1.39× |     1.56× |              1.36× |
-|                                        | Node.js |          2.47× |          1.30× |     1.64× |              1.56× |
-| Random bytes (202 → 201 MB)            | Bun     |          2.18× |          1.30× |     2.04× |              1.27× |
-|                                        | Node.js |          2.79× |          1.30× |     2.18× |              1.64× |
-| CS2 replay, `bzip2 -1` (234 → 322 MB)  | Bun     |          2.32× |          1.69× |     2.05× |              1.55× |
-|                                        | Node.js |          2.95× |          1.65× |     2.38× |              2.01× |
-| CS2 replay, 358 members (220 → 322 MB) | Bun     |          2.33× |         fails¹ |     2.04× |             fails² |
-|                                        | Node.js |          2.90× |         fails¹ |     2.21× |             fails² |
+| CS2 replay (220 → 322 MB)              | Bun     |          3.83× |          2.71× |     3.32× |              2.64× |
+|                                        | Node.js |          5.28× |          2.80× |     3.89× |              3.47× |
+| Generated logs (103 → 537 MB)          | Bun     |          3.13× |          2.41× |     2.61× |              2.17× |
+|                                        | Node.js |          4.66× |          2.55× |     2.97× |              2.78× |
+| Random bytes (202 → 201 MB)            | Bun     |          4.20× |          2.65× |     4.12× |              2.64× |
+|                                        | Node.js |          5.50× |          2.58× |     4.18× |              3.19× |
+| CS2 replay, `bzip2 -1` (234 → 322 MB)  | Bun     |          3.58× |          2.54× |     3.04× |              2.36× |
+|                                        | Node.js |          4.68× |          2.65× |     3.64× |              3.06× |
+| CS2 replay, 358 members (220 → 322 MB) | Bun     |          3.85× |         fails¹ |     3.31× |             fails² |
+|                                        | Node.js |          5.10× |         fails¹ |     3.83× |             fails² |
 
 ### With `concurrency: 'auto'`
 
@@ -314,27 +314,27 @@ The same libraries, against bzip2-codec's stream with `concurrency: 'auto'` (24 
 
 | File                                   | Runtime | unbzip2-stream | compress-utils | seek-bzip | @foxglove/wasm-bz2 |
 | -------------------------------------- | ------- | -------------: | -------------: | --------: | -----------------: |
-| CS2 replay (220 → 322 MB)              | Bun     |          25.3× |          17.4× |     22.3× |              17.4× |
-|                                        | Node.js |          31.0× |          16.9× |     23.9× |              20.7× |
-| Generated logs (103 → 537 MB)          | Bun     |          18.1× |          13.1× |     15.1× |              13.2× |
-|                                        | Node.js |          22.4× |          11.8× |     14.3× |              13.5× |
-| Random bytes (202 → 201 MB)            | Bun     |          22.3× |          13.3× |     21.1× |              13.1× |
-|                                        | Node.js |          27.3× |          12.7× |     21.7× |              16.4× |
-| CS2 replay, `bzip2 -1` (234 → 322 MB)  | Bun     |          25.7× |          18.7× |     24.7× |              18.6× |
-|                                        | Node.js |          26.4× |          14.8× |     23.0× |              19.4× |
-| CS2 replay, 358 members (220 → 322 MB) | Bun     |          26.6× |         fails¹ |     23.2× |             fails² |
-|                                        | Node.js |          30.5× |         fails¹ |     23.9× |             fails² |
+| CS2 replay (220 → 322 MB)              | Bun     |          35.4× |          25.1× |     32.0× |              25.5× |
+|                                        | Node.js |          43.1× |          22.9× |     32.9× |              29.3× |
+| Generated logs (103 → 537 MB)          | Bun     |          27.9× |          21.5× |     24.5× |              20.5× |
+|                                        | Node.js |          30.8× |          16.8× |     20.7× |              19.4× |
+| Random bytes (202 → 201 MB)            | Bun     |          30.4× |          19.2× |     30.3× |              19.4× |
+|                                        | Node.js |          38.9× |          18.2× |     30.8× |              23.5× |
+| CS2 replay, `bzip2 -1` (234 → 322 MB)  | Bun     |          32.7× |          23.2× |     31.3× |              24.3× |
+|                                        | Node.js |          36.1× |          20.4× |     31.5× |              26.5× |
+| CS2 replay, 358 members (220 → 322 MB) | Bun     |          35.3× |         fails¹ |     31.8× |             fails² |
+|                                        | Node.js |          41.6× |         fails¹ |     32.7× |             fails² |
 
 ¹ compress-utils throws `bz2: data after end of stream` on concatenated members, as written by pbzip2 and lbzip2, from both its streaming and one-shot APIs.
 ² @foxglove/wasm-bz2 returns only the first member (900 kB of 322 MB) and reports no error.
 
-The pure-JS build (`bzip2-codec/js`) takes 14–42% longer than WASM with 1 worker, and is still 1.6–2.2× faster than unbzip2-stream.
-A one-shot call holds the whole output in memory (0.6–1.7 GiB peak here, against 0.2–0.33 GiB for bzip2-codec's stream with 1 worker) and blocks the calling thread for the whole decode (6–17 s here).
+The pure-JS build (`bzip2-codec/js`) takes 1.8–2.5× as long as WASM with 1 worker, and is still 1.7–2.3× faster than unbzip2-stream.
+A one-shot call holds the whole output in memory (0.6–1.6 GiB peak here, against 0.19–0.32 GiB for bzip2-codec's stream with 1 worker) and blocks the calling thread for the whole decode (3–17 s here).
 
 ### How this was measured
 
-Measured on an Intel Core Ultra 9 275HX (24 threads) running Windows 11, with Bun 1.4.4 and Node.js 26.13.1 (`--experimental-web-worker`).
-Each library's time is the median of 5 runs, each in a fresh process. The compressed input was preloaded into memory and fed to the streaming libraries in 64 KiB chunks through their own stream APIs.
+Measured on an Intel Core Ultra 9 275HX (24 threads) running Windows 11, with Bun 1.5.0 and Node.js 26.13.1 (`--experimental-web-worker`).
+Each library's time is the median of 3 runs, each in a fresh process. The compressed input was preloaded into memory and fed to the streaming libraries in 64 KiB chunks through their own stream APIs.
 Every decoder's output was checked against a reference SHA-256 from `bzip2 -dc` or from the raw data; the cells marked above are the only mismatches.
 seek-bzip ran with its `multistream` flag, without which it stops after the first member. @foxglove/wasm-bz2 was given the exact decompressed size.
 
