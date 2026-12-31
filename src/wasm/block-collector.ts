@@ -2,7 +2,7 @@ import { instantiateEncoder, type Encoder } from './encoder-core.ts';
 import type { BlockSize } from '../types.ts';
 import type { CollectedBlock } from '../parallel/compression-protocol.ts';
 
-/** Run lbzip2's exact block formation on the caller, leaving sorting to workers. */
+/** Form blocks on the caller exactly as the encoder does, leaving sorting to workers. */
 export class WasmBlockCollector {
 	#encoder: Encoder | undefined;
 	#pending = false;

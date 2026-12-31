@@ -1,26 +1,27 @@
 # Compression internals
 
-The main and `/wasm` entries use lbzip2's `encode.c` and `divbwt.c` through
-[`encoder-bridge.c`](encoder-bridge.c). The encoder is freestanding, with no host
-imports and 8 MiB of fixed linear memory. See [build instructions](README.md) for
-the pinned source, local MTF optimization and generated artifacts.
+The main and `/wasm` entries use [`encoder.c`](encoder.c). It is freestanding, with no
+host imports and 8 MiB of fixed linear memory. See [build instructions](README.md) for
+its parts and the generated artifacts.
 
 ## Block lifecycle
 
 Each stream or worker has a private encoder instance; the compiled WASM module is
-cached. The bridge exposes input staging, collection status, output and CRC:
+cached. It exposes input staging, collection status, output and CRC:
 
-1. Initialize the workspace for `blockSize * 100000` bytes with `CLUSTER_FACTOR` 8.
+1. Call `init` with `blockSize * 100000` bytes. At level 9 a block holds 899,700 bytes,
+   which leaves room for the spare selectors described below.
 2. Stage up to 64 KiB and call `collect`, retaining unconsumed input and RLE state
    across calls. Input chunks do not define block boundaries.
-3. For a full or final nonempty block, call `encode`, then `transmit`.
+3. For a full or final nonempty block, call `encode`.
 4. Copy the output into JS-owned buffers before resetting the encoder for reuse.
 
-The bridge complements lbzip2's internal block CRC before JS combines it into the
-member CRC. The engine emits a `BZhN` header, ordered blocks and an end marker.
-Empty input produces a valid empty member without encoding a block.
+JS combines the block CRCs into the member CRC. The engine emits a `BZhN` header,
+ordered blocks and an end marker. Empty input produces a valid empty member without
+encoding a block.
 
-lbzip2 returns byte-aligned blocks, which are concatenated without extra padding.
+WASM blocks end at a byte boundary and are concatenated as they are: up to seven spare
+selectors, one bit each, fill the last byte. Decoders ignore selectors that no group uses.
 JS workers instead return exact bit lengths for bit-level assembly. Each backend
 produces identical single/parallel output for the same input and block size;
 JS and WASM archives may differ.
@@ -44,9 +45,9 @@ emission. Collection yields periodically. Completion, failure and cancellation
 release encoder state and close the pool.
 
 - JS tasks transfer RLE bytes and a block CRC.
-- WASM tasks transfer a 276-byte header plus the collected RLE bytes. The header
-  records block size, length, CRC, RLE state and alphabet map. Workers restore these
-  fields into their own workspace; snapshots contain no pointers or sorting data.
+- WASM tasks transfer a 20-byte header plus the collected RLE bytes. The header
+  records block size, length, CRC and RLE state. Workers restore these fields into
+  their own workspace; snapshots contain no pointers or sorting data.
 - Worker scripts are embedded and loaded from Blob URLs.
 
 See [Contributing](../CONTRIBUTING.md) for regression, interoperability, package

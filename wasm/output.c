@@ -1,4 +1,6 @@
-/* Inverse Burrows-Wheeler transform, run-length decoding and CRC. SPDX-License-Identifier: GPL-3.0 */
+/* This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+   If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+/* Inverse Burrows-Wheeler transform, run-length decoding and CRC. */
 #include "decoder.h"
 
 /* The block is one long chain through links[], and nearly every step waits for a load from outside the L1 cache.
@@ -14,36 +16,20 @@
 #define START 0x80000000u
 
 static uint8_t lanes[LANES][LANE_CAPACITY];
-static uint8_t block[MAX_BLOCK_SIZE + WORD_PADDING];
+static uint8_t bytes[MAX_BLOCK_SIZE + WORD_PADDING];
 static struct { uint32_t entry, at, length, next; } pieces[MAX_PIECES];
 static unsigned block_length, block_position, repeats, run_written, crc;
 static uint8_t repeated;
 
-/* crc_slices[k][x] advances byte x over k more bytes. Entries are byte-swapped to match words as loaded. */
-static uint32_t crc_slices[8][256];
-static uint32_t swap(uint32_t x) { return x << 24 | (x & 0xff00) << 8 | (x >> 8 & 0xff00) | x >> 24; }
-static void prepare_crc(void) {
-  if (crc_slices[0][1]) return;
-  for (unsigned i = 0; i < 256; i++) {
-    uint32_t value = crc_table[i];
-    for (unsigned k = 0; k < 8; k++) {
-      crc_slices[k][i] = swap(value);
-      value = value << 8 ^ crc_table[value >> 24];
-    }
-  }
+uint32_t output_crc(void) { return crc_value(crc); }
+
+/* Row i of the sorted rotations ends with byte links[i], and rows that start with the same byte keep that order. So the
+   k-th occurrence of a byte leads to the k-th row that starts with it: note each row's number there. */
+PHASE void link_block(const struct block *block) {
+  uint32_t next[256], total = 0;
+  for (unsigned value = 0; value < 256; value++) { next[value] = total; total += block->counts[value]; }
+  for (unsigned i = 0; i < block->size; i++) links[next[links[i] & 255]++] |= i << 8;
 }
-PHASE static void update_crc(const uint8_t *bytes, unsigned length) {
-  uint32_t state = crc;
-  for (; length >= 8; length -= 8, bytes += 8) {
-    uint64_t x = *(const unaligned_u64 *)bytes ^ state;
-#define SLICE(i) crc_slices[7 - (i)][x >> (i) * 8 & 255]
-    state = SLICE(0) ^ SLICE(1) ^ SLICE(2) ^ SLICE(3) ^ SLICE(4) ^ SLICE(5) ^ SLICE(6) ^ SLICE(7);
-#undef SLICE
-  }
-  while (length--) state = state >> 8 ^ crc_slices[0][(state ^ *bytes++) & 255];
-  crc = state;
-}
-uint32_t output_crc(void) { return ~swap(crc); }
 
 /* Only the chain's first entry is known, but it can be entered anywhere: cut it into pieces that start at evenly
    spaced entries. Each piece ends where another starts, which gives their order. */
@@ -99,47 +85,41 @@ PHASE static bool walk_pieces(uint32_t first, unsigned size) {
     const uint8_t *from = (const uint8_t *)pieces[i].at;
     unsigned length = pieces[i].length < size - position ? pieces[i].length : size - position;
     for (unsigned k = 0; k < length; k += 8)
-      *(unaligned_u64 *)(block + position + k) = *(const unaligned_u64 *)(from + k);
+      *(unaligned_u64 *)(bytes + position + k) = *(const unaligned_u64 *)(from + k);
     position += length;
   }
   return true;
 }
 
-void begin_output(struct decoder_state *ds) {
+void begin_output(const struct block *block) {
   prepare_crc();
-  block_length = ds->block_size;
+  block_length = block->size;
   block_position = repeats = run_written = 0;
-  crc = ~0u;
-  uint32_t entry = ds->rle_index;
-  /* decode() leaves a derandomized block in order already. */
-  if (!ds->rand && block_length >= SMALL_BLOCK && walk_pieces(entry >> 8, block_length)) return;
-  for (unsigned i = 0; i < block_length; i++) block[i] = entry = links[entry >> 8];
+  crc = CRC_START;
+  uint32_t entry = links[block->origin];
+  if (block_length >= SMALL_BLOCK && walk_pieces(entry >> 8, block_length)) return;
+  for (unsigned i = 0; i < block_length; i++) bytes[i] = entry = links[entry >> 8];
 }
 
 /* A run is four equal bytes and a count of further ones. `block_position` is always where a run may begin, and
    `run_written` counts its bytes that fitted into the previous output. */
 int write_output(unsigned char *output, unsigned capacity, unsigned *length) {
-  const uint64_t ones = 0x0101010101010101ull;
-  const uint8_t *in = block + block_position, *limit = block + block_length;
+  const uint8_t *in = bytes + block_position, *limit = bytes + block_length;
   unsigned char *out = output, *end = output + capacity;
   int status = 1;
   for (;;) {
     if (repeats) {
       unsigned count = repeats < (unsigned)(end - out) ? repeats : (unsigned)(end - out);
-      for (unsigned i = 0; i < count; i += 8) *(unaligned_u64 *)(out + i) = repeated * ones;
+      for (unsigned i = 0; i < count; i += 8) *(unaligned_u64 *)(out + i) = repeated * ONES;
       out += count;
       repeats -= count;
       if (repeats) break;
     }
     while (!run_written && limit - in >= 9 && end - out >= 8) {
-      uint64_t word = *(const unaligned_u64 *)in, difference = word ^ *(const unaligned_u64 *)(in + 1);
-      /* The top bit of each byte that equals the one after it. Three in a row are a run. */
-      uint64_t equal = ~(((difference & 127 * ones) + 127 * ones) | difference | 127 * ones);
-      /* unlikely() takes a long, which has 32 bits here. */
-      if (unlikely((equal & equal >> 8 & equal >> 16) != 0)) break;
-      *(unaligned_u64 *)out = word;
-      /* Stop after the last byte that differs from its successor: equal ones may start a run. */
-      unsigned step = 8 - (__builtin_clzll(~equal & 128 * ones) >> 3);
+      uint64_t equal = equal_neighbours(in);
+      if (unlikely(equal & equal >> 8 & equal >> 16)) break;
+      *(unaligned_u64 *)out = *(const unaligned_u64 *)in;
+      unsigned step = before_last_run(equal);
       in += step;
       out += step;
     }
@@ -158,8 +138,8 @@ int write_output(unsigned char *output, unsigned capacity, unsigned *length) {
     if (run == 4) { repeated = *in; repeats = in[4]; in++; }
     in += run;
   }
-  block_position = in - block;
+  block_position = in - bytes;
   *length = out - output;
-  update_crc(output, *length);
+  crc = update_crc(crc, output, *length);
   return status;
 }

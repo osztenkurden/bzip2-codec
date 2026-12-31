@@ -7,7 +7,7 @@
 [![npm version](https://img.shields.io/npm/v/bzip2-codec?color=cb6b26)](https://www.npmjs.com/package/bzip2-codec)
 [![CI](https://github.com/osztenkurden/bzip2-codec/actions/workflows/main.yaml/badge.svg)](https://github.com/osztenkurden/bzip2-codec/actions/workflows/main.yaml)
 [![Downloads](https://img.shields.io/npm/dm/bzip2-codec)](https://www.npmjs.com/package/bzip2-codec)
-[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
+[![License: MPL-2.0](https://img.shields.io/badge/license-MPL--2.0-blue)](LICENSE)
 
 [Quick start](#quick-start) · [CLI](#cli) · [API reference](#api-reference) · [WebAssembly](#webassembly) · [Benchmarks](benchmark.md) · [Changelog](CHANGELOG.md)
 
@@ -236,7 +236,7 @@ output. Worker scripts are embedded as Blob URLs; browser CSP must allow
 
 ## WebAssembly
 
-The main import and `/wasm` use the embedded lbzip2-based WASM encoder and decoder.
+The main import and `/wasm` use the embedded WASM encoder and decoder.
 Use `/js` for pure JavaScript:
 
 ```ts
@@ -361,12 +361,10 @@ See [Contributing](CONTRIBUTING.md) for worker, WASM, interoperability, and pack
 
 ## License
 
-[GPL-3.0](LICENSE). See [NOTICE](NOTICE) for third-party attributions.
+[MPL-2.0](LICENSE). The WASM encoder includes [libsais](https://github.com/IlyaGrebnov/libsais),
+which stays under [Apache-2.0](wasm/libsais/LICENSE). See [NOTICE](NOTICE) for all attributions.
+Versions up to 2.0.2 contain lbzip2 and remain under GPL-3.0.
 
-Complete corresponding source, including the modified lbzip2 sources and build scripts,
-is available at no charge from [GitHub releases](https://github.com/osztenkurden/bzip2-codec/releases).
-For the version in the installed package's `package.json`, select tag `v<VERSION>`
-and download **Source code (tar.gz)** or **Source code (zip)**. The direct archive URL is
-`https://github.com/osztenkurden/bzip2-codec/archive/refs/tags/v<VERSION>.tar.gz`;
-replace `<VERSION>` with the full package version. Build instructions are in
-`CONTRIBUTING.md` and `wasm/README.md` inside that archive.
+The source of every version, including the C sources of the WASM modules, is available at no
+charge from [GitHub releases](https://github.com/osztenkurden/bzip2-codec/releases): select tag
+`v<VERSION>` for the version in the installed package's `package.json`.

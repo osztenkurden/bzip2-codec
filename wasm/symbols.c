@@ -1,22 +1,27 @@
-/* Block header, Huffman codes and move-to-front list. SPDX-License-Identifier: GPL-3.0
-   The table layout and the lookup of long codes follow lbzip2's decode.c. */
+/* This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+   If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+/* Block header, Huffman codes and move-to-front list. */
 #include "decoder.h"
 
 #define LOOKUP_BITS 10
 #define BATCH 5 /* codes read per refill */
 _Static_assert(GROUP_SIZE % BATCH == 0 && BATCH * LOOKUP_BITS <= 56, "a refill has to cover a batch of short codes");
 
-/* What a code stands for. Bits 0-4 hold its length in the lookup table and are zero in `symbols`. */
+/* What a code stands for, with its length in bits 0-4. */
 #define INDEX_SHIFT 5     /* bits 5-12: move-to-front index, zero for a run digit */
 #define DIGIT_SHIFT 13    /* bits 13-14: run digit, 1 or 2 */
-#define SPECIAL 0x8000u   /* a code longer than LOOKUP_BITS, whose length is at least bits 0-4 */
+#define SPECIAL 0x8000u   /* a longer code: the number of its second table in bits 0-12 */
 #define END 0xE000u       /* end of block */
 
+/* Codes sorted by length come in the order of their bits. Those of up to LOOKUP_BITS each fill a stretch of `lookup`,
+   and what is left at its end leads to a second table for each entry, as large as the longest code there needs. */
+#define DETAIL_SIZE 2048
+#define MAX_DETAILS (MAX_ALPHA_SIZE / 2) /* each has at least two codes */
 struct tree {
   uint16_t lookup[1 << LOOKUP_BITS];
-  uint32_t end[MAX_CODE_LENGTH + 1];    /* the first 20-bit prefix after all codes of up to k bits */
-  uint16_t shorter[MAX_CODE_LENGTH + 2]; /* the number of codes with fewer than k bits */
-  uint16_t symbols[MAX_ALPHA_SIZE];     /* ordered by code */
+  uint16_t detail[DETAIL_SIZE];
+  uint16_t start[MAX_DETAILS]; /* of a second table in `detail` */
+  uint8_t bits[MAX_DETAILS];   /* that index it */
   bool complete;
 };
 static struct tree trees[MAX_TREES];
@@ -28,12 +33,7 @@ static uint8_t selectors[MAX_SELECTORS];
 static uint8_t order_storage[ORDER_SCRATCH + 256];
 #define order (order_storage + ORDER_SCRATCH)
 
-static inline uint64_t read_big_endian(const uint8_t *at) {
-  uint64_t x = *(const unaligned_u64 *)at;
-  x = x << 32 | x >> 32;
-  x = (x & 0x0000ffff0000ffffull) << 16 | (x >> 16 & 0x0000ffff0000ffffull);
-  return (x & 0x00ff00ff00ff00ffull) << 8 | (x >> 8 & 0x00ff00ff00ff00ffull);
-}
+static inline uint64_t read_big_endian(const uint8_t *at) { return swap_bytes(*(const unaligned_u64 *)at); }
 
 struct bits { unsigned position, limit; bool failed; };
 static uint64_t peek(const struct bits *b) { return read_big_endian(input + (b->position >> 3)) << (b->position & 7); }
@@ -46,8 +46,8 @@ static unsigned take(struct bits *b, unsigned count) {
 
 static bool read_tree(struct bits *b, struct tree *tree, unsigned alphabet) {
   uint8_t lengths[MAX_ALPHA_SIZE];
-  uint16_t next[MAX_CODE_LENGTH + 2] = {0};
-  unsigned length = take(b, 5);
+  uint16_t sorted[MAX_ALPHA_SIZE], place[MAX_CODE_LENGTH + 2] = {0};
+  unsigned length = take(b, 5), space = 0;
   for (unsigned s = 0; s < alphabet; s++) {
     while (take(b, 1)) {
       length += take(b, 1) ? -1u : 1u;
@@ -55,31 +55,46 @@ static bool read_tree(struct bits *b, struct tree *tree, unsigned alphabet) {
     }
     if (length < MIN_CODE_LENGTH || length > MAX_CODE_LENGTH || b->failed) return false;
     lengths[s] = length;
-    next[length + 1]++;
+    place[length + 1]++;
+    space += 1u << (MAX_CODE_LENGTH - length);
   }
-
-  tree->end[0] = tree->shorter[0] = tree->shorter[1] = 0;
-  for (unsigned k = 1; k <= MAX_CODE_LENGTH; k++) {
-    unsigned count = next[k + 1];
-    tree->end[k] = tree->end[k - 1] + (count << (MAX_CODE_LENGTH - k));
-    if (tree->end[k] > 1u << MAX_CODE_LENGTH) return false;
-    tree->shorter[k + 1] = next[k + 1] = next[k] + count;
-  }
+  if (space > 1u << MAX_CODE_LENGTH) return false;
   /* bzip2 accepts missing codes until one is used. Leave such blocks to the JavaScript decoder. */
-  tree->complete = tree->end[MAX_CODE_LENGTH] == 1u << MAX_CODE_LENGTH;
+  tree->complete = space == 1u << MAX_CODE_LENGTH;
   if (!tree->complete) return true;
 
-  for (unsigned s = 0; s < alphabet; s++)
-    tree->symbols[next[lengths[s]]++] =
-        s < 2 ? (s + 1) << DIGIT_SHIFT : s == alphabet - 1 ? END : (s - 1) << INDEX_SHIFT;
+  for (unsigned k = 1; k <= MAX_CODE_LENGTH; k++) place[k + 1] += place[k];
+  for (unsigned s = 0; s < alphabet; s++) sorted[place[lengths[s]]++] = s;
 
-  uint16_t *entry = tree->lookup, *entries_end = tree->lookup + (1 << LOOKUP_BITS);
-  for (unsigned k = 1; k <= LOOKUP_BITS; k++)
-    for (unsigned s = tree->shorter[k]; s < tree->shorter[k + 1]; s++)
-      for (unsigned repeat = 1u << (LOOKUP_BITS - k); repeat--;) *entry++ = tree->symbols[s] | k;
-  for (unsigned k = LOOKUP_BITS + 1; entry < entries_end; entry++) {
-    while ((unsigned)(entry - tree->lookup) << (MAX_CODE_LENGTH - LOOKUP_BITS) >= tree->end[k]) k++;
-    *entry = SPECIAL | k;
+  unsigned details = 0, used = 0;
+  uint16_t *entry = tree->lookup, *entries_end = tree->lookup + (1 << LOOKUP_BITS), *end = entries_end;
+  for (unsigned i = 0, index_bits = LOOKUP_BITS, first = 0; i < alphabet; i++) {
+    unsigned s = sorted[i], k = lengths[s];
+    if (entry == end) {
+      /* Start the next second table. Its last code is the longest. */
+      unsigned left = 1u << (MAX_CODE_LENGTH - LOOKUP_BITS), last = i;
+      for (;; last++) {
+        left -= 1u << (MAX_CODE_LENGTH - lengths[sorted[last]]);
+        if (!left) break;
+      }
+      first = LOOKUP_BITS;
+      index_bits = lengths[sorted[last]] - LOOKUP_BITS;
+      /* Real data needs a fraction of this. */
+      if (used + (1u << index_bits) > DETAIL_SIZE) { tree->complete = false; return true; }
+      tree->start[details] = used;
+      tree->bits[details] = index_bits;
+      entry = tree->detail + used;
+      used += 1u << index_bits;
+      end = tree->detail + used;
+      details++;
+    }
+    unsigned x = s < 2 ? (s + 1) << DIGIT_SHIFT : s == alphabet - 1 ? END : (s - 1) << INDEX_SHIFT;
+    for (unsigned repeat = 1u << (first + index_bits - k); repeat--;) *entry++ = x | k;
+    /* The first longer code follows: the rest of `lookup` leads to second tables. */
+    if (!first && i + 1 < alphabet && lengths[sorted[i + 1]] > LOOKUP_BITS) {
+      for (unsigned detail = 0; entry < entries_end; detail++) *entry++ = SPECIAL | detail;
+      end = entry;
+    }
   }
   return true;
 }
@@ -109,7 +124,7 @@ static struct {
 /* Read up to SLICE groups: 0 at the end of the block, 1 when more follow, -1 on error. A block takes several calls so
    that optimized code can take over during the first one, see PHASE. */
 #define SLICE 512
-PHASE static int read_groups(struct decoder_state *ds) {
+PHASE static int read_groups(struct block *block) {
   const uint8_t *next = reader.next;
   uint64_t window = reader.window, front = reader.front;
   unsigned live = reader.live, size = reader.size, shift = reader.shift, *recent = reader.recent;
@@ -129,16 +144,15 @@ PHASE static int read_groups(struct decoder_state *ds) {
 #define SYMBOL() {                                                                                        \
         unsigned x = tree->lookup[window >> (64 - LOOKUP_BITS)];                                          \
         if (unlikely(x & SPECIAL)) {                                                                      \
-          unsigned k = x & 31;                                                                            \
           if (x < END) {                                                                                  \
-            unsigned prefix = window >> (64 - MAX_CODE_LENGTH);                                           \
-            while (prefix >= tree->end[k]) k++;                                                           \
-            x = tree->symbols[tree->shorter[k] + ((prefix - tree->end[k - 1]) >> (MAX_CODE_LENGTH - k))]; \
-            REFILL();                                                                                     \
+            unsigned detail = x & 0x1fff;                                                                 \
+            x = tree->detail[tree->start[detail] + (window << LOOKUP_BITS >> (64 - tree->bits[detail]))]; \
           }                                                                                               \
-          DROP(k);                                                                                        \
+          REFILL();                                                                                       \
+          DROP(x & 31);                                                                                   \
           if (x >= END) goto finished;                                                                    \
           REFILL();                                                                                       \
+          x &= ~31u;                                                                                      \
         }                                                                                                 \
         DROP(x & 31);                                                                                     \
         unsigned index = x >> INDEX_SHIFT & 255, digit = x >> DIGIT_SHIFT, run = digit != 0;              \
@@ -164,7 +178,7 @@ PHASE static int read_groups(struct decoder_state *ds) {
           for (unsigned i = 2; i < count; i++) links[size + i] = value;                                   \
         }                                                                                                 \
         size += count;                                                                                    \
-        ds->ftab[value] += count;                                                                         \
+        block->counts[value] += count;                                                                    \
       }
       SYMBOL() SYMBOL() SYMBOL() SYMBOL() SYMBOL()
     }
@@ -182,14 +196,14 @@ save:
   return status;
 }
 
-PHASE bool read_symbols(struct decoder_state *ds, unsigned length, unsigned offset, unsigned maximum,
-                        unsigned *stored_crc, unsigned *end) {
+PHASE bool read_symbols(struct block *block, unsigned length, unsigned offset, unsigned maximum) {
   struct bits b = { offset, length * 8, false };
   if (take(&b, 24) != 0x314159 || take(&b, 24) != 0x265359) return false;
-  *stored_crc = take(&b, 32);
-  ds->rand = take(&b, 1);
-  ds->bwt_idx = take(&b, 24);
-  if (ds->bwt_idx >= maximum) return false;
+  block->crc = take(&b, 32);
+  /* Randomized blocks ended with bzip2 0.9.5 in 1999. The JavaScript decoder reads them. */
+  if (take(&b, 1)) return false;
+  block->origin = take(&b, 24);
+  if (block->origin >= maximum) return false;
 
   uint64_t front = 0;
   unsigned used = 0, rows = take(&b, 16);
@@ -227,12 +241,12 @@ PHASE bool read_symbols(struct decoder_state *ds, unsigned length, unsigned offs
   reader.size = reader.shift = reader.group = 0;
   reader.groups = groups;
   for (unsigned t = 0; t < tree_count; t++) reader.recent[t] = t;
-  memset(ds->ftab, 0, sizeof(ds->ftab));
+  memset(block->counts, 0, sizeof(block->counts));
   int status;
-  while ((status = read_groups(ds)) == 1);
+  while ((status = read_groups(block)) == 1);
   if (status) return false;
 
-  *end = (unsigned)(reader.next - input) * 8 - reader.live;
-  ds->block_size = reader.size;
-  return reader.size && reader.size <= maximum && ds->bwt_idx < reader.size && *end <= length * 8;
+  block->end = (unsigned)(reader.next - input) * 8 - reader.live;
+  block->size = reader.size;
+  return block->size && block->size <= maximum && block->origin < block->size && block->end <= length * 8;
 }

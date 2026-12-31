@@ -5,6 +5,7 @@ import * as js from '../src/js.ts';
 import * as wasm from '../src/wasm/index.ts';
 import { WASM_BASE64 } from '../src/wasm/encoder-bytes.ts';
 import { WasmEncoderEngine } from '../src/wasm/encoder.ts';
+import { tryDecodeBlock } from '../src/wasm/block.ts';
 
 const random = (length: number): Uint8Array => {
 	let state = 0x12345678;
@@ -45,6 +46,33 @@ test('WASM encoder is self-contained and round-trips multiblock input at all blo
 		assert.deepEqual(js.decompress(encoded), input);
 		assert.deepEqual(wasm.decompress(encoded), input);
 	}
+});
+
+test('WASM blocks of any alphabet, skew and period decode with JS and WASM', () => {
+	const noise = random(6000);
+	const check = (input: Uint8Array, name: string) => {
+		const encoded = wasm.compress(input);
+		assert.equal(Buffer.compare(js.decompress(encoded), input), 0, name);
+		// Not covered by wasm.decompress(), which falls back to JS.
+		const block = tryDecodeBlock(encoded.subarray(4), 0, 900000, Infinity);
+		assert.ok(block && Buffer.compare(block.output, input) === 0, `${name}: block`);
+	};
+	// The move-to-front list changes its representation after 8 entries and moves whole words.
+	for (const alphabet of [1, 2, 3, 7, 8, 9, 10, 15, 16, 17, 23, 24, 25, 64, 255, 256])
+		for (const skew of [1, 4, 12])
+			for (const length of [1, 50, 51, 6000])
+				check(
+					noise.subarray(0, length).map(x => Math.floor((x / 256) ** skew * alphabet) * 85),
+					`alphabet ${alphabet}, skew ${skew}, length ${length}`
+				);
+	// Equal and nearly equal rotations.
+	for (const period of [1, 2, 3, 5, 8, 9, 100, 2999])
+		for (const extra of [0, 1, period >> 1]) {
+			const input = Uint8Array.from({ length: period * 7 + extra }, (_, i) => noise[i % period]!);
+			check(input, `period ${period}, ${extra} more`);
+			input[0]! ^= 1;
+			check(input, `period ${period}, ${extra} more, one different`);
+		}
 });
 
 test('WASM block formation is independent of fragmentation and output chunk size', async () => {

@@ -136,9 +136,9 @@ const sortRotations = (input: Int32Array, alphabetSize: number): Int32Array => {
 };
 
 /**
- * Sort cyclic rotations directly, including periodic blocks. Like lbzip2's sorter,
- * induce the remaining rows from sorted substring boundaries. This avoids repeated
- * full-block rank-doubling passes on long common prefixes. Equal rotations may
+ * Sort cyclic rotations directly, including periodic blocks. The remaining rows are
+ * induced from sorted substring boundaries, which avoids repeated full-block
+ * rank-doubling passes on long common prefixes. Equal rotations may
  * have different rows but identical BWT bytes.
  */
 export const burrowsWheelerTransform = (
