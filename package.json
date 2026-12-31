@@ -21,7 +21,8 @@
 		"dist",
 		"LICENSE",
 		"NOTICE",
-		"README.md"
+		"README.md",
+		"wasm/libsais/LICENSE"
 	],
 	"scripts": {
 		"test": "node --test",
@@ -53,7 +54,7 @@
 		"type": "git",
 		"url": "git+https://github.com/osztenkurden/bzip2-codec.git"
 	},
-	"license": "GPL-3.0",
+	"license": "MPL-2.0 AND Apache-2.0",
 	"bugs": {
 		"url": "https://github.com/osztenkurden/bzip2-codec/issues"
 	},

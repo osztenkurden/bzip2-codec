@@ -1,4 +1,4 @@
-// Self-contained lbzip2 block decoder; see wasm/ for corresponding C source and license.
+// Self-contained block decoder; see wasm/ for its C source.
 import type { StandaloneBlock } from '../codec/decoder.ts';
 import { WASM_BASE64 } from './bytes.ts';
 

@@ -1,11 +1,8 @@
 {
-	"upstream": "https://github.com/kjn/lbzip2",
-	"revision": "724352c0495904ab16e33817fae85b262f319318",
-	"bytes": 23465,
-	"sha256": "b6ef1b5bba56987aba34f07ea711a95c8b44151409ea29633587a1fe9d288407",
+	"bytes": 19482,
+	"sha256": "27e5e3188949d026fcf3bdeb50812348a649d86348dcebb6ec258d79b2a5cbc0",
 	"flags": [
 		"--target=wasm32-unknown-unknown",
-		"-O3",
 		"-flto",
 		"-ffreestanding",
 		"-fno-builtin",
@@ -13,6 +10,14 @@
 		"-std=c11",
 		"-I",
 		"include",
+		"-I",
+		"libsais"
+	],
+	"linkFlags": [
+		"--target=wasm32-unknown-unknown",
+		"-O3",
+		"-flto",
+		"-nostdlib",
 		"-Wl,--no-entry",
 		"-Wl,--export-memory",
 		"-Wl,-z,stack-size=262144",
@@ -22,21 +27,13 @@
 	],
 	"compiler": "clang version 22.1.8\nTarget: x86_64-pc-linux-gnu\nThread model: posix\nInstalledDir: /usr/bin\n",
 	"sourceHashes": {
-		"bridge.c": "7fa64c9922ba60f21039c4f8aa20ce3155f2465040ef1868205d39517539b5c4",
-		"decoder.h": "6a8912cbfa192f13938eb00a65662f7a4286b9a91628bede82c239597e0b17e1",
-		"symbols.c": "daf211d9c274298da912e39e4d791a39c16691d9bf7c78ecad0577d09f10d9a0",
-		"output.c": "0d41d9661fd7613988880477a040ff22abaf9a8c1bf3956a2744d6632f05d3dd",
-		"vendor/common.h": "4919b172c7de75dc1c3df62d580f1b2edd6ee2359a18282afa4cd54d2122e87a",
-		"vendor/crctab.c": "3c2383e0c34e3f502e2cb28dba111c60c0211a52eea8f411f9bdd308a085fc4c",
-		"vendor/decode.c": "79c63a1b47a5bb18952ae5bfe9efcfd66597e87695013189fc1ed27421091f4c",
-		"vendor/decode.h": "b0e8db10f226d01f5ebe32b229fd6c2d9e9ebfb567f0228cf548e1a5203c509e",
-		"vendor/encode.h": "13e037da64b67ff2afec9cc9016bd0cbe94452de042d351803958b2b172b8c85",
-		"vendor/main.h": "911d7aff6410f9b73b305782982dd9d75afed420f66ffbf855116cf49c74e8b6",
-		"include/assert.h": "98ab6f4f285afac736748e15883b98cea7ae073255e6e8d9da5476ae8e9b8308",
-		"include/errno.h": "55bc579b3f26cd17663d1d6309264e7710a8736d56860214f5bc4dda017591d8",
-		"include/inttypes.h": "dd1e65241020275e480c9f023566ad3d27cad42dfac5d4d1b9c176732d1eede5",
-		"include/stdlib.h": "a39db66d57da75586e4d9c94cf6682c11aa6156c46f866aa7edfa8dab0c10792",
-		"include/string.h": "9ffd8d46628ae13909e2de4a076894d6bc9abc7796bd1226cd8696652dcf6030",
-		"include/arpa/inet.h": "95c2f5c9ec15a9232e7010a24cfa82391fb6e7b9c7ac379709c510fb0aa910dd"
+		"decoder.c": "4d5480990652d42f17c12d0167c590c480e44d08fb30ffbfa491f0fb908281b0",
+		"symbols.c": "dcea91cf15b8aed6b63e6c2ca581b204b3b8ea04165673a401eb2e8e0e1c569f",
+		"output.c": "c6bb852eed81a1e6e15247956ffb45556657e353fb5d34a7f201b7be19e40726",
+		"runtime.c": "b2e79399d1422acdea41ea18d93adfaf2ae1434aa2ece5ba5af26a9bb024f330",
+		"decoder.h": "8b9547b9437cd96530f3c1908e3368de8f9c2833b075d6f8ee423861e309e029",
+		"format.h": "b0f96c715e69fd05b77edb6ba859c03bbafc515bc3b6dd03ee7b09d7c5b347de",
+		"include/stdlib.h": "d106d103d00d01860e18992581c902e09350197642330ff0d8193c40cf1e11cd",
+		"include/string.h": "2a9571cc99de304e988ee020c9fd81aecee316c17e0ada261e2c157d3356d730"
 	}
 }
