@@ -20,70 +20,72 @@ export interface Marker {
 export const MARKER_SCAN_LOOKAHEAD = 6;
 
 /**
- * Maps the 16 bits starting at the first byte boundary inside a marker to the number
- * of marker bits that precede that boundary. Bit `d` marks block markers, bit `8 + d`
- * end-of-stream markers. Filtering on two bytes rejects 99.98% of positions before a
- * full 48-bit comparison.
+ * Flags every 16-bit window found 0 to 31 bits after the start of a marker, indexed by its two bytes
+ * as a `Uint16Array` reads them. Only 0.1% of random positions pass this filter.
  */
 const CANDIDATES = /* @__PURE__ */ (() => {
-	const candidates = new Uint16Array(1 << 16);
+	const candidates = new Uint8Array(1 << 16);
+	const window = new Uint8Array(2);
+	const word = new Uint16Array(window.buffer);
 
-	const markerBits = (high: number, low: number, shift: number): number =>
-		// (marker >>> (32 - shift)) & 0xffff without exceeding 32-bit arithmetic.
-		shift <= 8 ? (high >>> (8 - shift)) & 0xffff : ((high << (shift - 8)) | (low >>> (32 - shift))) & 0xffff;
-
-	for (let shift = 0; shift < 8; shift++) {
-		const block = markerBits(BLOCK_MARKER_HIGH, BLOCK_MARKER_LOW, shift);
-		const end = markerBits(STREAM_END_MARKER_HIGH, STREAM_END_MARKER_LOW, shift);
-		candidates[block] = candidates[block]! | (1 << shift);
-		candidates[end] = candidates[end]! | (1 << (8 + shift));
+	for (const [high, low] of [
+		[BLOCK_MARKER_HIGH, BLOCK_MARKER_LOW],
+		[STREAM_END_MARKER_HIGH, STREAM_END_MARKER_LOW]
+	] as const) {
+		const bytes = [high >>> 16, high >>> 8, high, low >>> 16, low >>> 8, low].map(byte => byte & 0xff);
+		for (let bit = 0; bit < 32; bit++) {
+			const index = bit >>> 3;
+			const bits = ((bytes[index]! << 16) | (bytes[index + 1]! << 8) | bytes[index + 2]!) >>> (8 - (bit & 7));
+			window[0] = bits >>> 8;
+			window[1] = bits;
+			candidates[word[0]!] = 1;
+		}
 	}
 	return candidates;
 })();
 
 const read24 = (bytes: Uint8Array, bit: number): number => {
-	const index = bit >>> 3;
+	// Bit positions exceed the Int32 range in buffers of 256 MiB and more, so divide instead of shifting.
+	const index = Math.floor(bit / 8);
 	const word = (bytes[index]! << 24) | (bytes[index + 1]! << 16) | (bytes[index + 2]! << 8) | bytes[index + 3]!;
-	// Shifting left first discards the bits before the window; the constant right shift then yields a
-	// 24-bit value that provably fits an Int32, so the JIT never has to guard against overflow.
-	return (word << (bit & 7)) >>> 8;
+	return (word << (bit % 8)) >>> 8;
+};
+
+/** Kept apart from the rare verification so that the JIT compiles nothing but this loop. */
+const nextCandidate = (words: Uint16Array, index: number): number => {
+	const end = words.length;
+	while (index < end && CANDIDATES[words[index]!] === 0) index += 2;
+	return index;
 };
 
 /**
  * Finds the first bzip2 block or end-of-stream marker that starts at or after `minimumBit`
  * and can be fully verified within `bytes`. Scanning begins at `fromByte`; any marker whose
  * first byte boundary lies before it must already have been reported.
+ *
+ * A 48-bit marker covers at least five whole bytes, so one of any four neighbouring 16-bit
+ * windows lies inside it. Looking at every fourth byte position is therefore enough.
  */
 export const findMarker = (bytes: Uint8Array, fromByte: number, minimumBit: number): Marker | undefined => {
-	// Callers derive these positions from absolute stream offsets, which optimizing JITs hand over as
-	// boxed doubles once they pass through Math.min/Math.max with Infinity or exceed the Int32 range.
-	// Coercing them here keeps the per-byte loop on the integer fast path regardless of the caller.
-	const minimum = minimumBit | 0;
-	const last = (bytes.length - MARKER_SCAN_LOOKAHEAD) | 0;
+	const last = bytes.length * 8 - 48;
+	if (last < 0) return undefined;
 
-	for (let index = fromByte | 0; index <= last; index++) {
-		const candidates = CANDIDATES[(bytes[index]! << 8) | bytes[index + 1]!]!;
-		if (candidates === 0) continue;
+	const minimum = Math.max(minimumBit, fromByte * 8 - 7);
+	// A Uint16Array has to start at an even offset; `skew` is the byte skipped for that.
+	const skew = bytes.byteOffset & 1;
+	const words = new Uint16Array(bytes.buffer, bytes.byteOffset + skew, (bytes.length - skew) >>> 1);
 
-		for (let shift = 0; shift < 8; shift++) {
-			const bit = index * 8 - shift;
-			if (bit < minimum) continue;
-
-			if ((candidates & (1 << shift)) !== 0) {
-				if (read24(bytes, bit) === BLOCK_MARKER_HIGH && read24(bytes, bit + 24) === BLOCK_MARKER_LOW) {
-					return { bit, kind: 'block' };
-				}
-			}
-			if ((candidates & (1 << (8 + shift))) !== 0) {
-				if (
-					read24(bytes, bit) === STREAM_END_MARKER_HIGH &&
-					read24(bytes, bit + 24) === STREAM_END_MARKER_LOW
-				) {
-					return { bit, kind: 'end' };
-				}
+	for (let word = (fromByte - skew + 1) >>> 1; (word = nextCandidate(words, word)) < words.length; word += 2) {
+		const windowBit = (word * 2 + skew) * 8;
+		const stop = Math.min(windowBit, last);
+		for (let bit = Math.max(minimum, windowBit - 31); bit <= stop; bit++) {
+			const high = read24(bytes, bit);
+			if (high === BLOCK_MARKER_HIGH) {
+				if (read24(bytes, bit + 24) === BLOCK_MARKER_LOW) return { bit, kind: 'block' };
+			} else if (high === STREAM_END_MARKER_HIGH) {
+				if (read24(bytes, bit + 24) === STREAM_END_MARKER_LOW) return { bit, kind: 'end' };
 			}
 		}
 	}
-
 	return undefined;
 };

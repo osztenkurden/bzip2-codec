@@ -34,4 +34,6 @@ The archive includes the TypeScript sources, modified lbzip2 C sources,
 freestanding adapters, headers, build scripts and licenses. See wasm/README.md
 for WASM build instructions and wasm/vendor/COPYING for the upstream license.
 The local WASM word-at-a-time MTF optimization in wasm/vendor/encode.c is
-identified with its modification date in that file.
+identified with its modification date in that file. In the decoder, the local
+files wasm/symbols.c and wasm/output.c replace lbzip2's block reader and output
+stage; the setup of the inverse transform is lbzip2's.

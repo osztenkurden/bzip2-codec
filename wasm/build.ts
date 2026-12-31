@@ -22,6 +22,9 @@ const flags = [
 const sourceHashes: Record<string, string> = {};
 for (const file of [
 	'bridge.c',
+	'decoder.h',
+	'symbols.c',
+	'output.c',
 	'encoder-bridge.c',
 	...(await readdir(join(dir, 'vendor')).then(files => files.filter(f => /\.[ch]$/.test(f)).map(f => `vendor/${f}`))),
 	...['assert.h', 'errno.h', 'inttypes.h', 'stdlib.h', 'string.h', 'arpa/inet.h'].map(f => `include/${f}`)
@@ -36,8 +39,8 @@ if ((await version.exited) !== 0) throw new Error('Unable to record compiler ver
 for (const target of [
 	{
 		name: 'decoder',
-		sources: ['bridge.c', 'vendor/decode.c', 'vendor/crctab.c'],
-		dependencies: [],
+		sources: ['bridge.c', 'symbols.c', 'output.c', 'vendor/decode.c', 'vendor/crctab.c'],
+		dependencies: ['decoder.h'],
 		memory: 16777216,
 		manifest: 'build.json',
 		embedded: 'bytes.ts'
@@ -82,7 +85,8 @@ for (const target of [
 				sourceHashes: Object.fromEntries(
 					Object.entries(sourceHashes).filter(
 						([file]) =>
-							file.endsWith('.h') || target.sources.includes(file) || target.dependencies.includes(file)
+							// Headers in subdirectories are shared by both targets.
+							/\/.*\.h$/.test(file) || target.sources.includes(file) || target.dependencies.includes(file)
 					)
 				)
 			},

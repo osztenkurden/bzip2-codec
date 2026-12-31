@@ -7,6 +7,9 @@ Compare sections using the same input and measurement method.
 
 ## AMD Ryzen 7 5800X 8-Core Processor
 
+> [!NOTE]
+> Measured before the WASM decoder and the marker scan became faster (2026-12-31), so the bzip2-codec rows understate the current version.
+
 Measurement: preloaded input, download/file reads and SHA-256 validation excluded. Includes decoder startup, streaming and output buffering.
 
 Updated: 2026-09-16T16:33:26.385Z. linux x64, Bun 1.4.2; 16 hardware threads, codec auto concurrency 16. Explicit concurrency 1 and bzip2 runs are single-threaded.
@@ -24,6 +27,9 @@ Input SHA-256: `ff3a48e9a72f338784023ad81291b87583058dbb1a47df1027799b35e3c7fe3d
 | bzip2-codec (WASM, auto) |     1.055 s |       305.07 MB/s |   1.023–1.090 s |
 
 ## Apple M1
+
+> [!NOTE]
+> Measured before the WASM decoder and the marker scan became faster (2026-12-31), so the bzip2-codec rows understate the current version.
 
 Measurement: preloaded input, download/file reads and SHA-256 validation excluded. Includes decoder startup, streaming and output buffering.
 
@@ -45,16 +51,16 @@ Input SHA-256: `ff3a48e9a72f338784023ad81291b87583058dbb1a47df1027799b35e3c7fe3d
 
 Measurement: preloaded input, download/file reads and SHA-256 validation excluded. Includes decoder startup, streaming and output buffering.
 
-Updated: 2026-09-16T12:07:21.044Z. linux x64, Bun 1.4.2; 24 hardware threads, codec auto concurrency 24. Explicit concurrency 1 and bzip2 runs are single-threaded.
-Revision: `f31063149d87`. 3 successful trial(s) per decoder. Source host: `replay187.valve.net`.
+Updated: 2026-12-31T15:02:49.276Z. linux x64 (WSL2), Bun 1.5.0; 24 hardware threads, codec auto concurrency 24. Explicit concurrency 1 and bzip2 runs are single-threaded.
+Revision: `6ca9ef750759` (working tree has changes: the faster WASM decoder and marker scan). 3 successful trial(s) per decoder. Source host: `replay187.valve.net`.
 Input: 220,127,546 compressed bytes → 321,837,400 output bytes.
 Input SHA-256: `ff3a48e9a72f338784023ad81291b87583058dbb1a47df1027799b35e3c7fe3d`. Output SHA-256: `8c79250cc0e4d90ae076a022c0802f312a6058f05beddcff65de883d16214f02`.
 
 | Decoder                  | Median time | Output throughput |  Observed range |
 | ------------------------ | ----------: | ----------------: | --------------: |
-| bzip2                    |    11.521 s |        27.94 MB/s | 11.485–11.949 s |
-| bzip2-codec (JS, 1)      |     8.668 s |        37.13 MB/s |   8.563–9.034 s |
-| bzip2-codec (WASM, 1)    |     7.271 s |        44.26 MB/s |   7.257–7.360 s |
-| lbzip2                   |     0.570 s |       564.57 MB/s |   0.529–0.576 s |
-| bzip2-codec (JS, auto)   |     1.116 s |       288.41 MB/s |   1.108–1.164 s |
-| bzip2-codec (WASM, auto) |     0.717 s |       449.00 MB/s |   0.663–0.748 s |
+| bzip2                    |    11.467 s |        28.07 MB/s | 11.350–11.624 s |
+| bzip2-codec (JS, 1)      |     8.093 s |        39.77 MB/s |   7.997–8.109 s |
+| bzip2-codec (WASM, 1)    |     4.217 s |        76.31 MB/s |   4.214–4.273 s |
+| lbzip2                   |     0.565 s |       569.47 MB/s |   0.526–0.640 s |
+| bzip2-codec (JS, auto)   |     0.957 s |       336.22 MB/s |   0.945–0.982 s |
+| bzip2-codec (WASM, auto) |     0.434 s |       740.80 MB/s |   0.422–0.510 s |

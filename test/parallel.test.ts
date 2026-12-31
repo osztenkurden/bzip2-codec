@@ -312,3 +312,37 @@ test('findMarker recognizes a complete marker at the end of the available bytes'
 		assert.equal(findMarker(bytes.subarray(0, 5), 0, 0), undefined);
 	}
 });
+
+test('findMarker agrees with a bit-by-bit search from any position and at any buffer offset', () => {
+	const markers = [
+		'001100010100000101011001001001100101001101011001',
+		'000101110111001001000101001110000101000010010000'
+	];
+	const noise = pseudoRandom(4000, 7);
+	for (let round = 0; round < 400; round++) {
+		const length = (round * 7) % 61;
+		const offset = round % 5;
+		let bits = '';
+		for (let index = 0; index < length; index++) bits += noise[round * 9 + index]!.toString(2).padStart(8, '0');
+		// Plant up to two markers, of which the last may be cut off by the end of the input.
+		for (const at of [(round * 13) % 480, (round * 29) % 480])
+			bits = (bits.slice(0, at) + markers[(round + at) & 1]! + bits.slice(at + 48)).slice(0, length * 8);
+
+		const bytes = new Uint8Array(offset + length + 9).subarray(offset, offset + length);
+		for (let index = 0; index < length; index++) bytes[index] = parseInt(bits.slice(index * 8, index * 8 + 8), 2);
+
+		for (const fromByte of [0, 1, 2, 3, round % 50]) {
+			for (const minimumBit of [0, fromByte * 8, (round * 5) % 400]) {
+				const start = Math.max(minimumBit, fromByte * 8 - 7);
+				const [block, end] = markers.map(marker => bits.indexOf(marker, start));
+				const expected =
+					block! >= 0 && (end! < 0 || block! < end!)
+						? { bit: block, kind: 'block' }
+						: end! >= 0
+							? { bit: end, kind: 'end' }
+							: undefined;
+				assert.deepEqual(findMarker(bytes, fromByte, minimumBit), expected);
+			}
+		}
+	}
+});

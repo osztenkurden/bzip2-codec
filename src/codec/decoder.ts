@@ -386,7 +386,8 @@ const validateDecodedBlock = (
 
 	let packed = block[originalPointer]!;
 	let position = packed >>> 8;
-	let current = derandomize(packed & 0xff);
+	// Only the link of this entry is used. Its byte ends the block, so it must not advance the randomization yet.
+	let current = packed & 0xff;
 	let runLength = -1;
 	let remaining = blockLength;
 
@@ -498,7 +499,7 @@ const createBlockEmitter = (
 
 		let packed = block[originalPointer]!;
 		let position = packed >>> 8;
-		let current = derandomize(packed & 0xff);
+		let current = packed & 0xff;
 		let runLength = -1;
 
 		for (let remaining = blockLength; remaining > 0; remaining--) {
