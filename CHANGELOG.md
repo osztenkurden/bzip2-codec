@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.0.2](https://github.com/osztenkurden/bzip2-codec/compare/v2.0.1...v2.0.2) (2026-12-31)
+
+
+### Bug Fixes
+
+* decode randomized blocks correctly with the JavaScript decoder ([f161ce8](https://github.com/osztenkurden/bzip2-codec/commit/f161ce897ecf9dc5b1efe4c1ca72cbd2b73ebd2f))
+
+
+### Performance Improvements
+
+* decode about 1.7 times as fast with WASM ([f161ce8](https://github.com/osztenkurden/bzip2-codec/commit/f161ce897ecf9dc5b1efe4c1ca72cbd2b73ebd2f))
+
 ## [2.0.1](https://github.com/osztenkurden/bzip2-codec/compare/v2.0.0...v2.0.1) (2026-09-17)
 
 
