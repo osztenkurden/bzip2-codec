@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.0](https://github.com/osztenkurden/bzip2-codec/compare/v2.0.2...v2.1.0) (2026-12-31)
+
+
+### Features
+
+* relicense under MPL-2.0 and compress up to twice as fast ([#15](https://github.com/osztenkurden/bzip2-codec/issues/15)) ([ec3adb8](https://github.com/osztenkurden/bzip2-codec/commit/ec3adb8db28fa5695087354fa22070e719b32403))
+
 ## [2.0.2](https://github.com/osztenkurden/bzip2-codec/compare/v2.0.1...v2.0.2) (2026-12-31)
 
 
